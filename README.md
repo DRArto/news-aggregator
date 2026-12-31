@@ -18,6 +18,8 @@ offline with no API key.
 - Import RSS 2.0 feeds from an XML string
 - Reading-time estimate per article
 - Save/load the whole collection as JSON
+- Saved reading list: save/unsave stories, mark read, unread list
+- Daily digest: top stories with your preferred categories first
 
 ## Run
 

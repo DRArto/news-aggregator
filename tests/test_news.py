@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from news import Article, NewsAggregator, demo  # noqa: E402
+from news import Article, NewsAggregator, demo
 
 
 def make(title="A story", url="https://example.com/a", **kwargs):
@@ -75,6 +75,33 @@ class AggregatorTests(unittest.TestCase):
         fresh = NewsAggregator()
         self.assertEqual(fresh.import_rss(xml, "Feed", "technology"), 1)
         self.assertEqual(fresh.articles[0].published, "2026-12-31")
+
+    def test_saved_reading_list(self):
+        url = "https://EXAMPLE.com/tech/on-device-ai/"
+        self.assertTrue(self.news.save(url))
+        self.assertFalse(self.news.save("https://example.com/missing"))
+        self.assertEqual([a.category for a in self.news.saved()], ["technology"])
+        self.assertEqual(len(self.news.unread_saved()), 1)
+        self.assertTrue(self.news.mark_read(url))
+        self.assertEqual(self.news.unread_saved(), [])
+        self.assertTrue(self.news.unsave(url))
+        self.assertEqual(self.news.saved(), [])
+        self.assertFalse(self.news.unsave(url))
+
+    def test_digest_prefers_categories(self):
+        digest = self.news.digest(limit=2, preferred=["weather"])
+        self.assertEqual(digest[0].category, "weather")
+        self.assertEqual(digest[1].category, "sport")  # then trending
+
+    def test_saved_state_survives_json(self):
+        self.news.save("https://example.com/sport/final-over")
+        self.news.mark_read("https://example.com/sport/final-over")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "news.json"
+            self.news.save_json(path)
+            loaded = NewsAggregator.load_json(path)
+        self.assertEqual(len(loaded.saved()), 1)
+        self.assertEqual(loaded.unread_saved(), [])
 
     def test_json_round_trip(self):
         with tempfile.TemporaryDirectory() as tmp:
