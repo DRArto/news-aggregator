@@ -76,6 +76,8 @@ class NewsAggregator:
         self._articles: list[Article] = []
         self._seen_urls: set[str] = set()
         self._seen_titles: set[str] = set()
+        self._saved: set[str] = set()
+        self._read: set[str] = set()
 
     def __len__(self) -> int:
         return len(self._articles)
@@ -168,15 +170,65 @@ class NewsAggregator:
             added += 1 if self.add(article) else 0
         return added
 
+    # --- saved reading list -------------------------------------------
+    def _find(self, url: str) -> Article | None:
+        key = _normalise_url(url)
+        return next((a for a in self._articles if _normalise_url(a.url) == key), None)
+
+    def save(self, url: str) -> bool:
+        article = self._find(url)
+        if article is None:
+            return False
+        self._saved.add(_normalise_url(article.url))
+        return True
+
+    def unsave(self, url: str) -> bool:
+        key = _normalise_url(url)
+        if key not in self._saved:
+            return False
+        self._saved.discard(key)
+        self._read.discard(key)
+        return True
+
+    def saved(self) -> list[Article]:
+        return [a for a in self.latest(len(self)) if _normalise_url(a.url) in self._saved]
+
+    def mark_read(self, url: str) -> bool:
+        if not self.save(url):
+            return False
+        self._read.add(_normalise_url(url))
+        return True
+
+    def unread_saved(self) -> list[Article]:
+        return [a for a in self.saved() if _normalise_url(a.url) not in self._read]
+
+    def digest(self, limit: int = 5, preferred: list[str] | None = None) -> list[Article]:
+        """Top stories: preferred categories first, then by engagement."""
+        wanted = {c.strip().lower() for c in (preferred or [])}
+        ordered = sorted(
+            self._articles,
+            key=lambda a: (a.category in wanted, a.engagement, a.published),
+            reverse=True,
+        )
+        return ordered[:limit]
+
     def save_json(self, path: str | Path) -> None:
-        data = [asdict(article) for article in self._articles]
+        data = {
+            "articles": [asdict(article) for article in self._articles],
+            "saved": sorted(self._saved),
+            "read": sorted(self._read),
+        }
         Path(path).write_text(json.dumps(data, indent=2), encoding="utf-8")
 
     @classmethod
     def load_json(cls, path: str | Path) -> NewsAggregator:
         aggregator = cls()
         data = json.loads(Path(path).read_text(encoding="utf-8"))
-        aggregator.add_many([Article(**row) for row in data])
+        rows = data["articles"] if isinstance(data, dict) else data
+        aggregator.add_many([Article(**row) for row in rows])
+        if isinstance(data, dict):
+            aggregator._saved = set(data.get("saved", []))
+            aggregator._read = set(data.get("read", []))
         return aggregator
 
 
