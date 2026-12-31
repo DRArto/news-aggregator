@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from news import Article, NewsAggregator, demo  # noqa: E402
+from news import Article, NewsAggregator, demo
 
 
 def make(title="A story", url="https://example.com/a", **kwargs):
